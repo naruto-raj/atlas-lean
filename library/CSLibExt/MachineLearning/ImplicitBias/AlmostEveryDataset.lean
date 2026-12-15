@@ -20,17 +20,17 @@ public import Mathlib.Topology.Maps.Proper.Basic
 /-!
 # Implicit bias of gradient descent for almost every dataset
 
-For almost every dataset (for the volume on `Fin n → V`), every support vector of a separable
-dataset has a positive dual weight. So, by `exists_norm_smul_gdGenFrom_sub_le_of_pos_dual` and
+For almost every dataset (for the volume on `Fin n → V`), dual weights of a max-margin direction
+are positive on every support vector. So, by `exists_norm_smul_gdGenFrom_sub_le_of_pos_dual` and
 `exists_norm_normalize_gdGenFrom_sub_le_of_pos_dual`, gradient descent on almost every separable
-dataset has a bounded remainder and converges in direction at rate `O(1 / log t)`: Theorem 3 of
-Soudry, Hoffer, Nacson, Gunasekar and Srebro, *The Implicit Bias of Gradient Descent on Separable
-Data* (JMLR 2018, arXiv:1710.10345).
+dataset has a bounded remainder and converges in direction at rate `O(1 / log t)`: Theorems 3
+and 5 of Soudry, Hoffer, Nacson, Gunasekar and Srebro, *The Implicit Bias of Gradient Descent on
+Separable Data* (JMLR 2018).
 
 ## Main statements
 
-* `ae_pos_dual_weights`: for almost every separable dataset, dual weights are positive on the
-  support vectors.
+* `ae_pos_dual_weights`: for almost every dataset, dual weights of a max-margin direction are
+  positive on the support vectors.
 * `ae_exists_norm_smul_gdGenFrom_sub_le_and_rate`: for almost every separable dataset, a bounded
   remainder and the rate `O(1 / log t)`.
 
@@ -39,6 +39,11 @@ Data* (JMLR 2018, arXiv:1710.10345).
 A support vector with zero weight in some dual certificate makes the dataset exceptional at that
 sample. For fixed other samples, the samples that make a dataset exceptional form a null set, so
 by Fubini the exceptional datasets form a null set.
+
+## References
+
+* [D. Soudry, E. Hoffer, M. S. Nacson, S. Gunasekar and N. Srebro, *The Implicit Bias of Gradient
+  Descent on Separable Data*][soudry2018implicit]
 -/
 
 open Filter Topology MeasureTheory
@@ -432,34 +437,86 @@ end
 
 section
 
+variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
+
+/-- Dual weights of a unit vector force separability: if `‖u₀‖ = 1`, `α ≥ 0`,
+`u₀ = -∑ α i • z i` and complementary slackness holds, then `u₀` separates the data. -/
+private theorem separable_of_dual_weights' {n : ℕ} [NeZero n] {z : Fin n → V} {u₀ : V}
+    (hu : ‖u₀‖ = 1) {α : Fin n → ℝ} (hα : ∀ i, 0 ≤ α i) (hrep : u₀ = -∑ i, α i • z i)
+    (hsl : ∀ i, α i * (-⟪u₀, z i⟫ - margin z u₀) = 0) : Separable z := by
+  have hin : ⟪u₀, u₀⟫ = ∑ i, α i * (-⟪u₀, z i⟫) := by
+    rw [show ⟪u₀, u₀⟫ = ⟪u₀, -∑ i, α i • z i⟫ by rw [← hrep],
+      inner_neg_right, inner_sum, ← Finset.sum_neg_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [real_inner_smul_right]
+    ring
+  have h1 : (1 : ℝ) = margin z u₀ * ∑ i, α i := by
+    have hn : ⟪u₀, u₀⟫ = 1 := by rw [real_inner_self_eq_norm_sq, hu]; norm_num
+    rw [← hn, hin, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    linear_combination hsl i
+  have hS : 0 ≤ ∑ i, α i := Finset.sum_nonneg fun i _ => hα i
+  have hγ : 0 < margin z u₀ := by
+    by_contra hle
+    push Not at hle
+    nlinarith
+  exact ⟨u₀, fun i => by linarith [margin_le z u₀ i]⟩
+
+end
+
+section
+
 variable (V : Type*) [NormedAddCommGroup V] [InnerProductSpace ℝ V] [FiniteDimensional ℝ V]
   [MeasurableSpace V] [BorelSpace V]
 
-/-- **Positive dual weights for almost every dataset.** For almost every dataset `z` of `n`
-samples in `V` (for the volume on `Fin n → V`): if `z` is separable, every set of dual weights
-`α` of a max-margin direction `u₀` (`α i ≥ 0`, `u₀ = -∑ i, α i • z i`, `α i = 0` off the support
-vectors) is positive on every support vector.
+/-- **Positive dual weights for almost every dataset.** Let $V$ be a finite-dimensional real inner
+product space and $n \ge 1$. The statement holds for almost every $(z_1, \dots, z_n) \in V^n$, for
+the volume of $V^n$ (Lebesgue measure in orthonormal coordinates). Write
+$\gamma(u) = \min_i \bigl(-\langle u, z_i \rangle\bigr)$. Let $u_0$ be a max-margin direction,
+$\|u_0\| = 1$ with $\gamma(u) \le \gamma(u_0)$ for every $u$ with $\|u\| \le 1$, and let
+$\alpha_1, \dots, \alpha_n \ge 0$ with $u_0 = -\sum_i \alpha_i z_i$ and
+$\alpha_i \bigl(-\langle u_0, z_i \rangle - \gamma(u_0)\bigr) = 0$ for every $i$. Then
+$\alpha_i > 0$ for every $i$ with $-\langle u_0, z_i \rangle = \gamma(u_0)$.
 
-Soudry et al. (2018), the almost-every-dataset condition of Theorem 3; derived here. -/
+Source: [D. Soudry, E. Hoffer, M. S. Nacson, S. Gunasekar and N. Srebro, *The Implicit Bias of
+Gradient Descent on Separable Data* (Theorem 3)][soudry2018implicit], whose bounded residual for
+almost every dataset rests on this condition. -/
 theorem ae_pos_dual_weights (n : ℕ) [NeZero n] :
     ∀ᵐ z : Fin n → V ∂(volume : Measure (Fin n → V)),
-      Separable z → ∀ u₀ : V, IsMaxMarginDir z u₀ → ∀ α : Fin n → ℝ, (∀ i, 0 ≤ α i) →
+      ∀ u₀ : V, IsMaxMarginDir z u₀ → ∀ α : Fin n → ℝ, (∀ i, 0 ≤ α i) →
         u₀ = -∑ i, α i • z i → (∀ i, α i * (-⟪u₀, z i⟫ - margin z u₀) = 0) →
           ∀ i, IsSupportVector z u₀ i → 0 < α i := by
-  filter_upwards [ae_not_isBad V n] with z hz hsep u₀ hu₀ α hα hrep hsl i hi
+  filter_upwards [ae_not_isBad V n] with z hz u₀ hu₀ α hα hrep hsl i hi
+  have hsep := separable_of_dual_weights' hu₀.1 hα hrep hsl
   exact cert_pos_of_not_isBad z (fun j hb => hz j ⟨hb, hsep⟩) hsep hu₀ hα hrep hsl i hi
 
-/-- **Bounded remainder and rate `O(1 / log t)` for almost every dataset.** For almost every
-dataset `z` of `n` samples in `V`: if `z` is separable, then for every loss in the class
-`IsSmoothTailLoss φ φ' β c a μp μm up um`, every `L` with
-`(1/n) ∑ i, ⟪v, z i⟫ ^ 2 ≤ L ‖v‖ ^ 2` for all `v`, every `w₀`, every step `η > 0` with
-`η β L < 2`, and the max-margin direction `u₀`, gradient descent `w t` has a bounded remainder,
-`‖(a · margin z u₀) • w t - log t • u₀‖ ≤ D` for `t ≥ 1`, and there is `C` with
-`‖w t / ‖w t‖ - u₀‖ ≤ C / log t` for all large `t`.
+/-- **Bounded remainder and rate $O(1 / \log t)$ for almost every dataset.** Let $V$ be a
+finite-dimensional real inner product space and $n \ge 1$. The statement holds for almost every
+$(z_1, \dots, z_n) \in V^n$, for the volume of $V^n$ (Lebesgue measure in orthonormal coordinates).
+Suppose some $u \in V$ has $\langle u, z_i \rangle < 0$ for every $i$. Let
+$\varphi, \varphi' : \mathbb{R} \to \mathbb{R}$ and
+$\beta, c, a, \mu_+, \mu_-, u_+, u_- \in \mathbb{R}$ be such that $\varphi$ is positive and
+differentiable with derivative $\varphi' > 0$, $\varphi(s) \to 0$ as $s \to -\infty$,
+$\varphi(s + \delta) \le \varphi(s) + \varphi'(s)\,\delta + \tfrac{\beta}{2}\,\delta^2$ for all
+$s, \delta$, for every $S$ some $m > 0$ has $\varphi'(s) \ge m$ for all $s \ge S$, and
+$u \mapsto \varphi'(-u)$ has a tight exponential tail with constants $c, a, \mu_+, \mu_-, u_+, u_-$.
+Let $L$ be such that $\frac{1}{n} \sum_i \langle v, z_i \rangle^2 \le L \|v\|^2$ for every
+$v \in V$, let $w_0 \in V$ and $\eta > 0$ with $\eta \beta L < 2$, let $w(0) = w_0$ and
+$w(t+1) = w(t) - \eta\, \frac{1}{n} \sum_i \varphi'\bigl(\langle w(t), z_i \rangle\bigr)\, z_i$, and
+let $u_0$ be a max-margin direction with margin $\gamma(u_0)$, where
+$\gamma(u) = \min_i \bigl(-\langle u, z_i \rangle\bigr)$. Then there is $D$ with
+$$\bigl\| a\,\gamma(u_0)\, w(t) - (\log t)\, u_0 \bigr\| \le D$$
+for every integer $t \ge 1$, and there is $C$ with
+$$\left\| \frac{w(t)}{\|w(t)\|} - u_0 \right\| \le \frac{C}{\log t}$$
+for every large enough integer $t$. Here $w / \|w\|$ is read as $0$ when $w = 0$.
 
-Soudry et al. (2018), Theorem 3, for the per-sample vectors `z i = -y i • x i`, in the variable
-`s = -u`, with the loss averaged over the samples; the step condition `η β L < 2` stands in for
-the source's `η < 2 β⁻¹ σ_max⁻²(X)`. -/
+The source's samples $(x_i, y_i)$ correspond to $z_i = -y_i x_i$ and its loss $\ell$ to
+$\ell(u) = \varphi(-u)$; the loss here is averaged over the samples rather than summed, and the step
+condition $\eta \beta L < 2$ stands in for the source's $\eta < 2 \beta^{-1} \sigma_{\max}^{-2}(X)$.
+
+Source: [D. Soudry, E. Hoffer, M. S. Nacson, S. Gunasekar and N. Srebro, *The Implicit Bias of
+Gradient Descent on Separable Data* (Theorem 3 for the bounded residual, Theorem 5 for the
+rate)][soudry2018implicit]. -/
 theorem ae_exists_norm_smul_gdGenFrom_sub_le_and_rate (n : ℕ) [NeZero n] :
     ∀ᵐ z : Fin n → V ∂(volume : Measure (Fin n → V)),
       Separable z →
@@ -475,10 +532,9 @@ theorem ae_exists_norm_smul_gdGenFrom_sub_le_and_rate (n : ℕ) [NeZero n] :
   filter_upwards [ae_pos_dual_weights V n] with z hz hsep φ φ' β c a μp μm up um h L hL w₀ η
     hη hηβ u₀ hu₀
   obtain ⟨α, hα, hrep, hsl⟩ := exists_dual_weights z hsep hu₀
-  have hpos := hz hsep u₀ hu₀ α hα hrep hsl
-  exact ⟨exists_norm_smul_gdGenFrom_sub_le_of_pos_dual z h hsep hL w₀ hη hηβ hu₀ hα hrep hsl
-    hpos, exists_norm_normalize_gdGenFrom_sub_le_of_pos_dual z h hsep hL w₀ hη hηβ hu₀ hα hrep
-    hsl hpos⟩
+  have hpos := hz u₀ hu₀ α hα hrep hsl
+  exact ⟨exists_norm_smul_gdGenFrom_sub_le_of_pos_dual z h hL w₀ hη hηβ hu₀ hα hrep hsl hpos,
+    exists_norm_normalize_gdGenFrom_sub_le_of_pos_dual z h hL w₀ hη hηβ hu₀ hα hrep hsl hpos⟩
 
 end
 
