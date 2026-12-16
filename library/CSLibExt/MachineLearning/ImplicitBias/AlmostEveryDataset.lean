@@ -479,8 +479,8 @@ $\alpha_i \bigl(-\langle u_0, z_i \rangle - \gamma(u_0)\bigr) = 0$ for every $i$
 $\alpha_i > 0$ for every $i$ with $-\langle u_0, z_i \rangle = \gamma(u_0)$.
 
 Source: [D. Soudry, E. Hoffer, M. S. Nacson, S. Gunasekar and N. Srebro, *The Implicit Bias of
-Gradient Descent on Separable Data* (Theorem 3)][soudry2018implicit], whose bounded residual for
-almost every dataset rests on this condition. -/
+Gradient Descent on Separable Data* (Lemma 12 in Appendix B; Section 2, "Degenerate and
+Non-Degenerate Data Sets")][soudry2018implicit]. -/
 theorem ae_pos_dual_weights (n : ℕ) [NeZero n] :
     ∀ᵐ z : Fin n → V ∂(volume : Measure (Fin n → V)),
       ∀ u₀ : V, IsMaxMarginDir z u₀ → ∀ α : Fin n → ℝ, (∀ i, 0 ≤ α i) →
